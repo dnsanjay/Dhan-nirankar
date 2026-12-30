@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>डेयरी हिसाब-किताब ऐप — लाइव वर्शन (Razorpay UPI)</title>
+<!-- PWA / Home Screen & Desktop Support -->
+<meta name="theme-color" content="#16a34a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="डेयरी हिसाब">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='108' fill='%2316a34a'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='260'%3E%F0%9F%90%84%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='108' fill='%2316a34a'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='260'%3E%F0%9F%90%84%3C/text%3E%3C/svg%3E">
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Font Awesome Icons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<!-- Google Fonts (Noto Sans Devanagari) -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- SQLite Library for Web -->
+<script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.2/dist/sql-wasm.js"></script>
+<!-- Razorpay Checkout Script -->
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<style>
+ body {
+ font-family: 'Noto Sans Devanagari', sans-serif;
+ background-color: #f0f4f8;
+ -webkit-tap-highlight-color: transparent;
+ }
+ ::-webkit-scrollbar { width: 6px; }
+ ::-webkit-scrollbar-track { background: #f1f1f1; }
+ ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+ .tab-active {
+ border-bottom: 3px solid #16a34a;
+ color: #16a34a;
+ font-weight: 700;
+ }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800 pb-20">
+
+<!-- Header -->
+<header class="bg-gradient-to-r from-green-600 to-emerald-600 text-white shadow-md sticky top-0 z-30">
+ <div class="max-w-3xl mx-auto px-4 py-3 flex justify-between items-center">
+ <div class="flex items-center space-x-2">
+ <i class="fa-solid fa-cow text-2xl bg-white/20 p-2 rounded-xl"></i>
+ <div>
+ <h1 class="text-lg font-bold leading-tight flex items-center">
+ <span id="headerDairyName">डेयरी हिसाब-किताब</span>
+ <span class="text-[10px] bg-amber-400 text-slate-900 font-bold px-2 py-0.5 rounded-full ml-1">LIVE</span>
+ </h1>
+ <p id="headerOwnerName" class="text-xs text-green-100">मालिक: आपका नाम (सेटिंग्स से बदलें)</p>
+ </div>
+ </div>
+ <div class="flex items-center space-x-1.5">
+ <div id="syncStatus" class="text-[11px] bg-white/20 px-2 py-1 rounded-full flex items-center space-x-1">
+ <i class="fa-solid fa-database animate-pulse"></i>
+ <span>लोड हो रहा है...</span>
+ </div>
+ <button type="button" id="installHeaderBtn" onclick="triggerInstallApp()" title="फोन / डेस्कटॉप पर सेव करें" class="bg-amber-400 hover:bg-amber-500 text-slate-900 px-2.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1 shadow-sm transition-all">
+ <i class="fa-solid fa-mobile-screen-button"></i>
+ <span class="hidden sm:inline">सेव करें</span>
+ </button>
+ <button type="button" onclick="openGeminiUpdater()" title="Gemini में ऐप अपडेट करें" class="bg-indigo-500 hover:bg-indigo-600 text-white px-2.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1 shadow-sm transition-all">
+ <i class="fa-solid fa-wand-magic-sparkles"></i>
+ <span class="hidden sm:inline">अपडेट</span>
+ </button>
+ <button type="button" onclick="openSettingsModal()" title="मालिक कंट्रोल और सेटिंग्स" class="bg-white/20 hover:bg-white/30 p-2 rounded-xl transition-all">
+ <i class="fa-solid fa-gear"></i>
+ </button>
+ </div>
+ </div>
+</header>
+
+<!-- Main Container -->
+<main class="max-w-3xl mx-auto px-3 py-4">
+
+ <!-- Custom Toast -->
+ <div id="toastBox" class="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 hidden transition-all duration-300 w-11/12 max-w-sm">
+ <div id="toastContent" class="bg-slate-800 text-white px-4 py-3 rounded-xl shadow-xl flex items-center space-x-3 text-sm">
+ <i id="toastIcon" class="fa-solid fa-circle-check text-green-400 text-lg"></i>
+ <span id="toastText">सफलतापूर्वक सेव हुआ!</span>
+ </div>
+ </div>
+
+ <!-- Subscription Status Banner -->
+ <div id="subStatusBanner" class="mb-3 rounded-2xl p-3 shadow-sm flex items-center justify-between text-xs border bg-white border-slate-200">
+ <div class="flex items-center space-x-2">
+ <i id="subStatusIcon" class="fa-solid fa-crown text-base text-amber-500"></i>
+ <div>
+ <p id="subStatusTitle" class="font-bold">प्लान चेक हो रहा है...</p>
+ <p id="subStatusDesc" class="text-[11px] opacity-90"></p>
+ </div>
+ </div>
+ <button type="button" onclick="openSubscriptionModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl font-bold shrink-0 shadow-sm">
+ रिचार्ज करें (₹1/दिन)
+ </button>
+ </div>
+
+ <!-- Tabs Navigation -->
+ <div class="bg-white rounded-2xl shadow-sm flex mb-4 overflow-hidden">
+ <button onclick="switchTab('daily')" id="tab-daily" class="flex-1 py-3 text-center text-sm tab-active transition-colors">
+ <i class="fa-solid fa-calendar-day mr-1"></i> रोज़ की एंट्री
+ </button>
+ <button onclick="switchTab('customers')" id="tab-customers" class="flex-1 py-3 text-center text-sm text-slate-500 transition-colors">
+ <i class="fa-solid fa-users mr-1"></i> ग्राहक जोड़ें
+ </button>
+ <button onclick="switchTab('payments')" id="tab-payments" class="flex-1 py-3 text-center text-sm text-slate-500 transition-colors">
+ <i class="fa-solid fa-indian-rupee-sign mr-1 text-emerald-600"></i> पेमेंट जमा
+ </button>
+ <button onclick="switchTab('report')" id="tab-report" class="flex-1 py-3 text-center text-sm text-slate-500 transition-colors">
+ <i class="fa-brands fa-whatsapp mr-1 text-green-600"></i> बिल भेजें
+ </button>
+ </div>
+
+ <!-- TAB 1: DAILY ENTRY -->
+ <section id="view-daily" class="space-y-4">
+ <div class="bg-white p-3 rounded-2xl shadow-sm flex items-center justify-between">
+ <div class="flex items-center space-x-2">
+ <i class="fa-regular fa-calendar text-green-600 text-lg"></i>
+ <span class="font-semibold text-sm">तारीख चुनें:</span>
+ </div>
+ <input type="date" id="entryDate" onchange="renderDailyList()" class="bg-slate-100 border border-slate-300 rounded-xl px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-green-500">
+ </div>
+ <div id="dailyCustomerList" class="space-y-3">
+ <div class="text-center py-10 text-slate-400">
+ <i class="fa-solid fa-spinner fa-spin text-3xl mb-2"></i>
+ <p>डेटा लोड हो रहा है...</p>
+ </div>
+ </div>
+ </section>
+
+ <!-- TAB 2: CUSTOMERS MANAGEMENT -->
+ <section id="view-customers" class="hidden space-y-4">
+ <div class="bg-white p-4 rounded-2xl shadow-sm">
+ <div class="flex justify-between items-center mb-3">
+ <h2 class="text-base font-bold text-slate-800 flex items-center">
+ <i class="fa-solid fa-user-plus text-green-600 mr-2"></i> नया ग्राहक जोड़ें
+ </h2>
+ <button type="button" onclick="pickContactFromPhone()" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all shadow-sm">
+ <i class="fa-solid fa-address-book"></i>
+ <span>कॉन्टैक्ट से चुनें</span>
+ </button>
+ </div>
+ <form id="addCustomerForm" onsubmit="handleAddCustomer(event)" class="space-y-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">ग्राहक का नाम *</label>
+ <div class="flex space-x-2">
+ <input type="text" id="custName" name="name" autocomplete="name" onfocus="tryOpenContactPickerOnce()" required placeholder="जैसे: रमेश कुमार" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+ <button type="button" onclick="pasteToField('custName', false)" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 rounded-xl text-xs font-bold shrink-0">पेस्ट</button>
+ </div>
+ </div>
+ <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp नंबर (10 अंक) *</label>
+ <div class="flex space-x-2">
+ <input type="tel" id="custPhone" name="tel" autocomplete="tel" required oninput="cleanPhoneInput(this)" placeholder="9876543210" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+ <button type="button" onclick="pasteToField('custPhone', true)" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 rounded-xl text-xs font-bold shrink-0">पेस्ट</button>
+ </div>
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">रोज़ का दूध (लीटर में) *</label>
+ <input type="number" step="0.25" id="custDailyQty" required value="1" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+ </div>
+ </div>
+ <div class="grid grid-cols-2 gap-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">दूध का रेट (₹/लीटर) *</label>
+ <select id="custMilkRate" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold">
+ <option value="45">₹45 / लीटर</option>
+ <option value="50">₹50 / लीटर</option>
+ <option value="55">₹55 / लीटर</option>
+ <option value="60" selected>₹60 / लीटर</option>
+ <option value="65">₹65 / लीटर</option>
+ <option value="70">₹70 / लीटर</option>
+ <option value="75">₹75 / लीटर</option>
+ <option value="80">₹80 / लीटर</option>
+ <option value="85">₹85 / लीटर</option>
+ <option value="90">₹90 / लीटर</option>
+ </select>
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">पनीर का रेट (₹/KG) *</label>
+ <select id="custPaneerRate" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold">
+ <option value="300">₹300 / KG</option>
+ <option value="320">₹320 / KG</option>
+ <option value="340">₹340 / KG</option>
+ <option value="360" selected>₹360 / KG</option>
+ <option value="380">₹380 / KG</option>
+ <option value="400">₹400 / KG</option>
+ <option value="420">₹420 / KG</option>
+ <option value="440">₹440 / KG</option>
+ <option value="460">₹460 / KG</option>
+ <option value="480">₹480 / KG</option>
+ <option value="500">₹500 / KG</option>
+ </select>
+ </div>
+ </div>
+ <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl shadow flex justify-center items-center space-x-2">
+ <i class="fa-solid fa-plus"></i>
+ <span>ग्राहक सेव करें</span>
+ </button>
+ </form>
+ </div>
+ <div class="bg-white p-4 rounded-2xl shadow-sm">
+ <h3 class="text-sm font-bold text-slate-700 mb-3">सभी ग्राहक (<span id="totalCustCount">0</span>)</h3>
+ <div id="manageCustomerList" class="space-y-2"></div>
+ </div>
+ </section>
+
+ <!-- TAB 3: PAYMENTS RECEIVED -->
+ <section id="view-payments" class="hidden space-y-4">
+ <!-- Cash & PhonePe Dairy Totals Summary -->
+ <div class="grid grid-cols-2 gap-3">
+ <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 shadow-sm">
+ <div class="flex items-center space-x-2 text-emerald-700 text-xs font-bold mb-1">
+ <i class="fa-solid fa-money-bill-wave"></i>
+ <span>कुल कैश जमा</span>
+ </div>
+ <p id="dairyTotalCash" class="text-xl font-bold text-emerald-800">₹0</p>
+ </div>
+ <div class="bg-purple-50 border border-purple-200 rounded-2xl p-3 shadow-sm">
+ <div class="flex items-center space-x-2 text-purple-700 text-xs font-bold mb-1">
+ <i class="fa-solid fa-mobile-screen-button"></i>
+ <span>कुल PhonePe जमा</span>
+ </div>
+ <p id="dairyTotalPhonePe" class="text-xl font-bold text-purple-800">₹0</p>
+ </div>
+ </div>
+
+ <div class="bg-white p-4 rounded-2xl shadow-sm">
+ <h2 class="text-base font-bold mb-3 text-slate-800 flex items-center">
+ <i class="fa-solid fa-hand-holding-dollar text-emerald-600 mr-2"></i> नया पेमेंट जमा करें
+ </h2>
+ <form id="addPaymentForm" onsubmit="handleAddPayment(event)" class="space-y-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">ग्राहक चुनें *</label>
+ <select id="payCustomer" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold">
+ <option value="">ग्राहक चुनें...</option>
+ </select>
+ </div>
+ <div class="grid grid-cols-2 gap-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">तारीख *</label>
+ <input type="date" id="payDate" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold">
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">जमा राशि (₹) *</label>
+ <input type="number" step="1" min="1" id="payAmount" required placeholder="जैसे: 1500" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold">
+ </div>
+ </div>
+ <div class="grid grid-cols-2 gap-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">पेमेंट माध्यम (Mode) *</label>
+ <select id="payMode" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+ <option value="Cash">💵 कैश (Cash)</option>
+ <option value="PhonePe">📱 PhonePe</option>
+ </select>
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">नोट (वैकल्पिक)</label>
+ <input type="text" id="payNote" placeholder="जैसे: UTR / रेफरेंस" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm">
+ </div>
+ </div>
+ <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow flex justify-center items-center space-x-2">
+ <i class="fa-solid fa-check-circle"></i>
+ <span>पेमेंट सेव करें</span>
+ </button>
+ </form>
+ </div>
+ <div class="bg-white p-4 rounded-2xl shadow-sm">
+ <h3 class="text-sm font-bold text-slate-700 mb-3">हाल ही में जमा पेमेंट (<span id="totalPayCount">0</span>)</h3>
+ <div id="paymentHistoryList" class="space-y-2"></div>
+ </div>
+ <div class="bg-white p-4 rounded-2xl shadow-sm border border-emerald-100">
+ <h3 class="text-sm font-bold text-slate-800 mb-1 flex items-center">
+ <i class="fa-solid fa-book text-emerald-600 mr-2"></i> अकाउंट बुक (खाता बही - पेमेंट और एडवांस)
+ </h3>
+ <p class="text-[11px] text-slate-500 mb-3">हर ग्राहक का कुल बिल, जमा राशि और बकाया/एडवांस यहाँ एक साथ देखें और WhatsApp पर शेयर करें।</p>
+ <div id="accountBookSummary" class="space-y-2"></div>
+ </div>
+ </section>
+
+ <!-- TAB 4: MONTHLY REPORT & WHATSAPP BILL -->
+ <section id="view-report" class="hidden space-y-4">
+ <div class="bg-white p-4 rounded-2xl shadow-sm">
+ <h2 class="text-base font-bold mb-3 flex items-center text-slate-800">
+ <i class="fa-solid fa-file-invoice-dollar text-green-600 mr-2"></i> मासिक बिल (Monthly Bill)
+ </h2>
+ <div class="grid grid-cols-2 gap-3 mb-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">महीना चुनें:</label>
+ <input type="month" id="reportMonth" onchange="generateReports()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold">
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">ग्राहक चुनें:</label>
+ <select id="reportCustomer" onchange="generateReports()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold">
+ <option value="all">सभी ग्राहक</option>
+ </select>
+ </div>
+ </div>
+ </div>
+ <div id="reportCardsContainer" class="space-y-4"></div>
+ </section>
+</main>
+
+<!-- Subscription / Recharge Modal -->
+<div id="subscriptionModal" class="fixed inset-0 bg-black/60 z-[70] hidden flex items-center justify-center p-4">
+ <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+ <div class="text-center mb-3">
+ <i class="fa-solid fa-wallet text-emerald-600 text-3xl mb-2"></i>
+ <h3 class="text-lg font-bold text-slate-800">ऐप सब्सक्रिप्शन रिचार्ज</h3>
+ <p class="text-xs text-slate-500">सिर्फ <b>₹1 प्रति दिन</b> • जितने दिन का पेमेंट, उतने दिन एंट्री चालू</p>
+ </div>
+ <p class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-2 mb-3 text-center"><i class="fa-solid fa-shield-halved mr-1"></i> सुरक्षित Razorpay UPI पेमेंट (GPay / PhonePe / Paytm / QR)</p>
+ <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-3 text-xs space-y-1">
+ <div class="flex justify-between">
+ <span class="text-slate-600">वर्तमान स्थिति:</span>
+ <span id="modalSubState" class="font-bold">--</span>
+ </div>
+ <div class="flex justify-between">
+ <span class="text-slate-600">आखिरी वैध तारीख:</span>
+ <span id="modalValidUntil" class="font-bold">--</span>
+ </div>
+ </div>
+ <div class="mb-3">
+ <label class="block text-xs font-semibold text-slate-600 mb-1.5">जल्दी चुनें:</label>
+ <div class="grid grid-cols-4 gap-2 text-xs font-bold">
+ <button type="button" onclick="setSubDays(7)" class="bg-slate-100 hover:bg-emerald-100 border border-slate-200 py-2 rounded-xl">7 दिन<br>₹7</button>
+ <button type="button" onclick="setSubDays(15)" class="bg-slate-100 hover:bg-emerald-100 border border-slate-200 py-2 rounded-xl">15 दिन<br>₹15</button>
+ <button type="button" onclick="setSubDays(30)" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-700 py-2 rounded-xl">30 दिन<br>₹30</button>
+ <button type="button" onclick="setSubDays(90)" class="bg-slate-100 hover:bg-emerald-100 border border-slate-200 py-2 rounded-xl">90 दिन<br>₹90</button>
+ </div>
+ </div>
+ <div class="mb-4">
+ <label class="block text-xs font-semibold text-slate-600 mb-1">या खुद दिन डालें (₹1 = 1 दिन)</label>
+ <input type="number" id="subDaysInput" min="1" max="3650" value="30" oninput="updateSubAmountPreview()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-emerald-500">
+ <p class="text-center text-xs text-slate-600 mt-2">कुल पेमेंट: <b id="subAmountPreview" class="text-emerald-700 text-base">₹30</b></p>
+ </div>
+ <div class="flex space-x-2">
+ <button type="button" onclick="closeSubscriptionModal()" class="flex-1 bg-slate-200 text-slate-800 py-2.5 rounded-xl font-semibold text-sm">बंद करें</button>
+ <button type="button" onclick="processSubscriptionPayment()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-bold text-sm">
+ <i class="fa-solid fa-indian-rupee-sign mr-1"></i> UPI से पेमेंट करें
+ </button>
+ </div>
+ </div>
+</div>
+
+<!-- Install / Save to Home Screen & Desktop Guide Modal -->
+<div id="installGuideModal" class="fixed inset-0 bg-black/60 z-[80] hidden flex items-center justify-center p-4">
+ <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+ <div class="text-center mb-3">
+ <i class="fa-solid fa-mobile-screen-button text-green-600 text-3xl mb-2"></i>
+ <h3 class="text-lg font-bold text-slate-800">ऐप को स्क्रीन पर सेव करें</h3>
+ <p class="text-xs text-slate-500">फोन होम स्क्रीन और कंप्यूटर डेस्कटॉप पर शॉर्टकट बनाकर चलाएँ</p>
+ </div>
+ <div class="space-y-3 text-xs text-slate-700">
+ <div class="bg-green-50 border border-green-200 rounded-xl p-3">
+ <p class="font-bold text-green-800 mb-1"><i class="fa-brands fa-android mr-1"></i> Android फोन (Chrome):</p>
+ <ol class="list-decimal list-inside space-y-1">
+ <li>ऊपर दाईं ओर <b>⋮ (3 डॉट)</b> पर टैप करें।</li>
+ <li><b>"Add to Home screen"</b> या <b>"Install app"</b> चुनें।</li>
+ <li><b>Add / Install</b> दबाएँ — आइकन होम स्क्रीन पर आ जाएगा।</li>
+ </ol>
+ </div>
+ <div class="bg-blue-50 border border-blue-200 rounded-xl p-3">
+ <p class="font-bold text-blue-800 mb-1"><i class="fa-solid fa-desktop mr-1"></i> कंप्यूटर / डेस्कटॉप (Chrome / Edge):</p>
+ <ol class="list-decimal list-inside space-y-1">
+ <li>एड्रेस बार के दाईं तरफ <b>Install आइकन</b> या <b>⋮ मेन्यू</b> खोलें।</li>
+ <li><b>"Install डेयरी हिसाब-किताब"</b> या <b>"Save and share → Create shortcut"</b> चुनें।</li>
+ <li><b>"Open as window"</b> टिक करके <b>Create</b> करें।</li>
+ </ol>
+ </div>
+ <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+ <p class="font-bold text-slate-800 mb-1"><i class="fa-brands fa-apple mr-1"></i> iPhone (Safari):</p>
+ <ol class="list-decimal list-inside space-y-1">
+ <li>नीचे <b>Share (तीर वाला बॉक्स)</b> आइकन दबाएँ।</li>
+ <li><b>"Add to Home Screen"</b> चुनकर <b>Add</b> करें।</li>
+ </ol>
+ </div>
+ <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2">
+ <b>नोट:</b> 1-क्लिक ऑटो-इंस्टॉल बटन <b>https://</b> वेबसाइट या <b>localhost</b> पर सबसे बेहतर काम करता है। लोकल HTML फाइल खोलने पर ऊपर दिए गए स्टेप्स से सीधे शॉर्टकट बना लें।
+ </p>
+ </div>
+ <button type="button" onclick="closeInstallGuideModal()" class="w-full mt-4 bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-xl font-bold text-sm">ठीक है, समझ गया</button>
+ </div>
+</div>
+
+<!-- Delete Modal -->
+<div id="deleteModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+ <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl text-center">
+ <i class="fa-solid fa-triangle-exclamation text-red-500 text-4xl mb-3"></i>
+ <h3 class="text-lg font-bold mb-1">क्या आप हटाना चाहते हैं?</h3>
+ <p class="text-xs text-slate-500 mb-5">इस ग्राहक को हटाने पर लिस्ट से नाम हट जाएगा।</p>
+ <div class="flex space-x-3">
+ <button onclick="closeDeleteModal()" class="flex-1 bg-slate-200 text-slate-800 py-2.5 rounded-xl font-semibold text-sm">नहीं</button>
+ <button id="confirmDeleteBtn" class="flex-1 bg-red-600 text-white py-2.5 rounded-xl font-semibold text-sm">हाँ, हटाएं</button>
+ </div>
+ </div>
+</div>
+
+<!-- Edit Rate Modal -->
+<div id="editRateModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+ <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+ <h3 class="text-base font-bold text-slate-800 mb-1">रेट एवं मात्रा बदलें</h3>
+ <p id="editCustNameLabel" class="text-xs text-slate-500 mb-4 font-semibold"></p>
+ <form id="editRateForm" onsubmit="saveEditedRate(event)" class="space-y-3">
+ <input type="hidden" id="editCustId">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">रोज़ का दूध (लीटर)</label>
+ <input type="number" step="0.25" id="editDailyQty" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold">
+ </div>
+ <div class="grid grid-cols-2 gap-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">दूध रेट (₹/लीटर)</label>
+ <select id="editMilkRate" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold">
+ <option value="45">₹45</option><option value="50">₹50</option><option value="55">₹55</option><option value="60">₹60</option><option value="65">₹65</option><option value="70">₹70</option><option value="75">₹75</option><option value="80">₹80</option><option value="85">₹85</option><option value="90">₹90</option>
+ </select>
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">पनीर रेट (₹/KG)</label>
+ <select id="editPaneerRate" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold">
+ <option value="300">₹300</option><option value="320">₹320</option><option value="340">₹340</option><option value="360">₹360</option><option value="380">₹380</option><option value="400">₹400</option><option value="420">₹420</option><option value="440">₹440</option><option value="460">₹460</option><option value="480">₹480</option><option value="500">₹500</option>
+ </select>
+ </div>
+ </div>
+ <div class="flex space-x-2 pt-2">
+ <button type="button" onclick="closeEditRateModal()" class="flex-1 bg-slate-200 text-slate-800 py-2.5 rounded-xl font-semibold text-sm">रद्द करें</button>
+ <button type="submit" class="flex-1 bg-green-600 text-white py-2.5 rounded-xl font-bold text-sm">सेव करें</button>
+ </div>
+ </form>
+ </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+ <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+ <h3 class="text-base font-bold text-slate-800 mb-3">मालिक कंट्रोल एवं सेटिंग्स</h3>
+ <form id="settingsForm" onsubmit="saveOwnerSettings(event)" class="space-y-3">
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">डेयरी का नाम</label>
+ <input type="text" id="settingDairyName" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold">
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">डेयरी मालिक का नाम</label>
+ <input type="text" id="settingOwnerName" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold">
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-slate-600 mb-1">मालिक कंट्रोल PIN</label>
+ <input type="password" id="settingAdminPin" maxlength="6" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold">
+ </div>
+ <button type="submit" class="w-full bg-green-600 text-white py-2.5 rounded-xl font-bold text-sm">सेटिंग्स सेव करें</button>
+ </form>
+ <div class="border-t border-slate-200 mt-4 pt-4 grid grid-cols-2 gap-2">
+ <button type="button" onclick="exportBackupData()" class="bg-blue-50 text-blue-700 border border-blue-200 py-2 rounded-xl text-xs font-bold">JSON बैकअप</button>
+ <label class="bg-amber-50 text-amber-700 border border-amber-200 py-2 rounded-xl text-xs font-bold text-center cursor-pointer">
+ JSON रीस्टोर <input type="file" accept=".json" onchange="importBackupData(event)" class="hidden">
+ </label>
+ </div>
+ <button type="button" onclick="exportSQLiteFile()" class="w-full mt-2 bg-emerald-50 text-emerald-700 border border-emerald-200 py-2 rounded-xl text-xs font-bold">SQLite (.db) डाउनलोड करें</button>
+
+ <!-- Save to Home Screen / Desktop Button -->
+ <div class="border-t border-slate-200 mt-4 pt-4">
+ <button type="button" id="installSettingsBtn" onclick="triggerInstallApp()" class="w-full bg-amber-400 hover:bg-amber-500 text-slate-900 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 shadow">
+ <i class="fa-solid fa-download"></i>
+ <span>फोन होम स्क्रीन / डेस्कटॉप पर सेव करें</span>
+ </button>
+ </div>
+
+ <!-- Gemini App Update Button -->
+ <div class="border-t border-slate-200 mt-4 pt-4">
+ <button type="button" onclick="openGeminiUpdater()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 shadow">
+ <i class="fa-solid fa-wand-magic-sparkles"></i>
+ <span>Gemini में कोड अपडेट करें</span>
+ </button>
+ <p class="text-[11px] text-slate-500 mt-1.5 text-center">यह बटन Gemini खोलेगा और अपडेट प्रॉम्प्ट कॉपी करेगा। नया कोड मिलने पर इस HTML फाइल को बदलकर सेव करें।</p>
+ </div>
+
+ <button type="button" onclick="closeSettingsModal()" class="w-full mt-3 bg-slate-200 text-slate-800 py-2 rounded-xl font-semibold text-sm">बंद करें</button>
+ </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+// ============================================================
+// PWA: होम स्क्रीन / डेस्कटॉप पर सेव और इंस्टॉल करने का कोड
+// ============================================================
+let deferredInstallPrompt = null;
+
+(function setupPWA() {
+ try {
+ // Service Worker (https:// या localhost पर असली sw.js रजिस्टर होगा)
+ const isSecureContextForSW = window.location.protocol === 'https:' ||
+ window.location.hostname === 'localhost' ||
+ window.location.hostname === '127.0.0.1';
+ if ('serviceWorker' in navigator && isSecureContextForSW) {
+ navigator.serviceWorker.register('./sw.js').catch(() => {});
+ }
+
+ // पहले से standalone ऐप के रूप में खुला हो तो बटन छुपाएँ
+ const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+ if (isStandalone) {
+ const hBtn = document.getElementById('installHeaderBtn');
+ if (hBtn) hBtn.classList.add('hidden');
+ }
+ } catch (e) {}
+})();
+
+window.addEventListener('beforeinstallprompt', (e) => {
+ e.preventDefault();
+ deferredInstallPrompt = e;
+ const hBtn = document.getElementById('installHeaderBtn');
+ if (hBtn) hBtn.classList.remove('hidden');
+});
+
+window.addEventListener('appinstalled', () => {
+ deferredInstallPrompt = null;
+ const hBtn = document.getElementById('installHeaderBtn');
+ if (hBtn) hBtn.classList.add('hidden');
+ if (window.showToast) window.showToast("ऐप आपकी स्क्रीन पर सफलतापूर्वक इंस्टॉल हो गया!");
+});
+
+window.triggerInstallApp = async () => {
+ if (deferredInstallPrompt) {
+ deferredInstallPrompt.prompt();
+ const choice = await deferredInstallPrompt.userChoice;
+ if (choice && choice.outcome === 'accepted') {
+ if (window.showToast) window.showToast("ऐप इंस्टॉल हो रहा है...");
+ }
+ deferredInstallPrompt = null;
+ return;
+ }
+ document.getElementById('installGuideModal').classList.remove('hidden');
+};
+
+window.closeInstallGuideModal = () => {
+ document.getElementById('installGuideModal').classList.add('hidden');
+};
+
+// ============================================================
+// CONFIG: ऐप मोड और Razorpay सेटिंग्स
+// ============================================================
+const APP_MODE = "live"; // "demo" या "live"
+const RAZORPAY_KEY_ID = "rzp_test_YOUR_KEY_ID";
+const BACKEND_BASE_URL = "https://asia-south1-YOUR_PROJECT_ID.cloudfunctions.net/paymentApi";
+const PRICE_PER_DAY = 1;
+
+// IndexedDB Helper
+const IDB_NAME = 'dairy_sqlite_store';
+const IDB_STORE = 'sqlite_files';
+const IDB_KEY = 'dairy_room_db';
+
+function openIDB() {
+ return new Promise((resolve, reject) => {
+ const req = indexedDB.open(IDB_NAME, 1);
+ req.onupgradeneeded = () => {
+ if (!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE);
+ };
+ req.onsuccess = () => resolve(req.result);
+ req.onerror = () => reject(req.error);
+ });
+}
+
+async function loadSQLiteBinaryFromIDB() {
+ const idb = await openIDB();
+ return new Promise((resolve, reject) => {
+ const tx = idb.transaction(IDB_STORE, 'readonly');
+ const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+ req.onsuccess = () => resolve(req.result || null);
+ req.onerror = () => reject(req.error);
+ });
+}
+
+async function saveSQLiteBinaryToIDB(uint8Array) {
+ const idb = await openIDB();
+ return new Promise((resolve, reject) => {
+ const tx = idb.transaction(IDB_STORE, 'readwrite');
+ tx.objectStore(IDB_STORE).put(uint8Array, IDB_KEY);
+ tx.oncomplete = () => resolve();
+ tx.onerror = () => reject(tx.error);
+ });
+}
+
+// SQLite + DAO (with safe payment mode support)
+const DairyRoomDB = {
+ sqlDb: null,
+ async init() {
+ const SQL = await initSqlJs({ locateFile: file => `https://cdn.jsdelivr.net/npm/sql.js@1.10.2/dist/${file}` });
+ const saved = await loadSQLiteBinaryFromIDB();
+ this.sqlDb = saved ? new SQL.Database(new Uint8Array(saved)) : new SQL.Database();
+ this.sqlDb.run(`
+ CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT, phone TEXT, dailyQty REAL, milkRate REAL, paneerRate REAL, createdAt TEXT, updatedAt TEXT);
+ CREATE TABLE IF NOT EXISTS entries (entryId TEXT PRIMARY KEY, date TEXT, customerId TEXT, status TEXT, regularQty REAL, extra REAL, paneer REAL, updatedAt TEXT);
+ CREATE TABLE IF NOT EXISTS payments (id TEXT PRIMARY KEY, customerId TEXT, date TEXT, amount REAL, mode TEXT DEFAULT 'Cash', note TEXT, createdAt TEXT);
+ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+ `);
+ // पुराने डेटाबेस में mode कॉलम न होने पर सुरक्षित माइग्रेशन
+ try {
+ const cols = this.queryAll("PRAGMA table_info(payments)");
+ if (!cols.some(c => c.name === 'mode')) {
+ this.sqlDb.run("ALTER TABLE payments ADD COLUMN mode TEXT DEFAULT 'Cash'");
+ }
+ } catch (err) {}
+ await this.persist();
+ },
+ async persist() {
+ if (this.sqlDb) await saveSQLiteBinaryToIDB(this.sqlDb.export());
+ },
+ queryAll(sql, params = []) {
+ const stmt = this.sqlDb.prepare(sql);
+ stmt.bind(params);
+ const rows = [];
+ while (stmt.step()) rows.push(stmt.getAsObject());
+ stmt.free();
+ return rows;
+ },
+ customerDao: {
+ getAll: () => DairyRoomDB.queryAll('SELECT * FROM customers ORDER BY name COLLATE NOCASE ASC'),
+ upsert: async (c) => { DairyRoomDB.sqlDb.run(`INSERT OR REPLACE INTO customers (id, name, phone, dailyQty, milkRate, paneerRate, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,?)`, [c.id, c.name, c.phone, c.dailyQty||0, c.milkRate||60, c.paneerRate||360, c.createdAt||'', c.updatedAt||'']); await DairyRoomDB.persist(); },
+ deleteById: async (id) => { DairyRoomDB.sqlDb.run('DELETE FROM customers WHERE id=?', [id]); await DairyRoomDB.persist(); }
+ },
+ entryDao: {
+ getAllMap: () => { const m = {}; DairyRoomDB.queryAll('SELECT * FROM entries').forEach(r => m[r.entryId] = r); return m; },
+ upsert: async (id, e) => { DairyRoomDB.sqlDb.run(`INSERT OR REPLACE INTO entries (entryId, date, customerId, status, regularQty, extra, paneer, updatedAt) VALUES (?,?,?,?,?,?,?,?)`, [id, e.date, e.customerId, e.status||'regular', e.regularQty??0, e.extra||0, e.paneer||0, e.updatedAt||'']); await DairyRoomDB.persist(); }
+ },
+ paymentDao: {
+ getAll: () => DairyRoomDB.queryAll('SELECT * FROM payments ORDER BY date DESC, createdAt DESC'),
+ upsert: async (p) => { DairyRoomDB.sqlDb.run(`INSERT OR REPLACE INTO payments (id, customerId, date, amount, mode, note, createdAt) VALUES (?,?,?,?,?,?,?)`, [p.id, p.customerId, p.date, p.amount||0, p.mode||'Cash', p.note||'', p.createdAt||'']); await DairyRoomDB.persist(); },
+ deleteById: async (id) => { DairyRoomDB.sqlDb.run('DELETE FROM payments WHERE id=?', [id]); await DairyRoomDB.persist(); }
+ },
+ settingsDao: {
+ getProfile: () => { const r = DairyRoomDB.queryAll('SELECT value FROM settings WHERE key=?', ['profile']); if (r.length && r[0].value) try { return JSON.parse(r[0].value); } catch {} return null; },
+ saveProfile: async (obj) => { DairyRoomDB.sqlDb.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)', ['profile', JSON.stringify(obj)]); await DairyRoomDB.persist(); }
+ }
+};
+
+let db = null, auth = null, currentUser = null, isOnlineMode = false, isSqliteReady = false;
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'dairy-hisab-app';
+let customers = [], entries = {}, payments = [];
+let dairySettings = {
+ dairyName: 'डेयरी हिसाब-किताब',
+ ownerName: 'आपका नाम (सेटिंग्स से बदलें)',
+ adminPin: '',
+ isLocked: false,
+ validUntil: '',
+ totalSubPaid: 0,
+ lastSubPaymentAt: ''
+};
+
+// Open Gemini Browser for App Updates
+window.openGeminiUpdater = () => {
+ const promptText = `यह मेरा "${dairySettings.dairyName}" डेयरी हिसाब-किताब HTML ऐप (${APP_MODE.toUpperCase()} वर्शन) है। इसमें कुल ${customers.length} ग्राहक और ${payments.length} पेमेंट रिकॉर्ड हैं। कृपया पुराने टूटे कोड को हटाकर, बिना किसी एरर के नया अपडेटेड पूरा HTML कोड लिखें: `;
+ fallbackCopyText(promptText, "अपडेट प्रॉम्प्ट कॉपी हो गया! अब Gemini में पेस्ट करें।");
+ const win = window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+ if (!win || win.closed || typeof win.closed === 'undefined') {
+ window.showToast("ब्राउज़र ने Gemini खोलने से रोका। कृपया gemini.google.com खोलें और कॉपी किया प्रॉम्प्ट पेस्ट करें।", true);
+ }
+};
+
+// Helpers
+function formatShortDate(dateStr) {
+ if (!dateStr) return '';
+ const parts = dateStr.split('-');
+ return parts.length === 3 ? `${parts[2]}/${parts[1]}` : dateStr;
+}
+function getTodayDateStr() {
+ const n = new Date();
+ return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+}
+function addDaysToDateStr(dateStr, days) {
+ const [y,m,d] = dateStr.split('-').map(Number);
+ const dt = new Date(y, m-1, d);
+ dt.setDate(dt.getDate() + days);
+ return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+}
+function getRemainingDays() {
+ if (!dairySettings.validUntil) return 0;
+ const today = getTodayDateStr();
+ if (dairySettings.validUntil < today) return 0;
+ const [ty,tm,td] = today.split('-').map(Number);
+ const [vy,vm,vd] = dairySettings.validUntil.split('-').map(Number);
+ return Math.floor((new Date(vy,vm-1,vd) - new Date(ty,tm-1,td)) / 86400000) + 1;
+}
+function detectPaymentMode(p) {
+ if (p.mode === 'PhonePe') return 'PhonePe';
+ if (p.mode === 'Cash') return 'Cash';
+ if ((p.note || '').toLowerCase().includes('phonepe')) return 'PhonePe';
+ return 'Cash';
+}
+
+// Subscription Guard
+window.isSubscriptionActive = (targetDate = null) => {
+ if (!dairySettings.validUntil) return false;
+ const today = getTodayDateStr();
+ if (today > dairySettings.validUntil) return false;
+ if (targetDate && targetDate > dairySettings.validUntil) return false;
+ return true;
+};
+window.ensureSubscriptionActive = (targetDate = null) => {
+ if (window.isSubscriptionActive(targetDate)) return true;
+ window.showToast("आपका प्लान समाप्त हो गया है। आगे की एंट्री के लिए ₹1/दिन से रिचार्ज करें।", true);
+ window.openSubscriptionModal();
+ return false;
+};
+window.updateSubscriptionBanner = () => {
+ const banner = document.getElementById('subStatusBanner');
+ const icon = document.getElementById('subStatusIcon');
+ const title = document.getElementById('subStatusTitle');
+ const desc = document.getElementById('subStatusDesc');
+ const left = getRemainingDays();
+ if (left > 0) {
+ banner.className = "mb-3 rounded-2xl p-3 shadow-sm flex items-center justify-between text-xs border bg-emerald-50 border-emerald-200 text-emerald-800";
+ icon.className = "fa-solid fa-circle-check text-emerald-600 text-base";
+ title.textContent = `प्लान सक्रिय है (${left} दिन बाकी)`;
+ desc.textContent = `${dairySettings.validUntil} तक सभी नई एंट्री चालू हैं`;
+ } else {
+ banner.className = "mb-3 rounded-2xl p-3 shadow-sm flex items-center justify-between text-xs border bg-red-50 border-red-200 text-red-800";
+ icon.className = "fa-solid fa-lock text-red-600 text-base";
+ title.textContent = "प्लान समाप्त हो गया है (एंट्री बंद)";
+ desc.textContent = dairySettings.validUntil ? `${dairySettings.validUntil} तक वैध था • पुराना डेटा सुरक्षित है` : "नई एंट्री शुरू करने के लिए ₹1/दिन से रिचार्ज करें";
+ }
+};
+window.openSubscriptionModal = () => {
+ const left = getRemainingDays();
+ document.getElementById('modalSubState').textContent = left > 0 ? `सक्रिय (${left} दिन बाकी)` : 'समाप्त (लॉक्ड)';
+ document.getElementById('modalValidUntil').textContent = dairySettings.validUntil || 'कोई सक्रिय प्लान नहीं';
+ window.updateSubAmountPreview();
+ document.getElementById('subscriptionModal').classList.remove('hidden');
+};
+window.closeSubscriptionModal = () => document.getElementById('subscriptionModal').classList.add('hidden');
+window.setSubDays = (d) => { document.getElementById('subDaysInput').value = d; window.updateSubAmountPreview(); };
+window.updateSubAmountPreview = () => {
+ const d = Math.max(1, parseInt(document.getElementById('subDaysInput').value, 10) || 1);
+ document.getElementById('subAmountPreview').textContent = `₹${d * PRICE_PER_DAY}`;
+};
+window.extendSubscriptionDays = async (days, amountPaid) => {
+ const today = getTodayDateStr();
+ const base = (dairySettings.validUntil && dairySettings.validUntil >= today) ? addDaysToDateStr(dairySettings.validUntil, 1) : today;
+ const newValid = addDaysToDateStr(base, days - 1);
+ dairySettings = { ...dairySettings, validUntil: newValid, totalSubPaid: (parseFloat(dairySettings.totalSubPaid)||0) + amountPaid, lastSubPaymentAt: new Date().toISOString() };
+ if (isSqliteReady) await DairyRoomDB.settingsDao.saveProfile(dairySettings);
+ if (isOnlineMode && currentUser && db) await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'profile'), dairySettings);
+ window.updateSubscriptionBanner();
+ renderDailyList();
+ window.closeSubscriptionModal();
+ window.showToast(`₹${amountPaid} पेमेंट सफल! अब ऐप ${newValid} तक चलेगा।`);
+};
+
+// Payment Handler (Demo vs Live Razorpay UPI)
+window.processSubscriptionPayment = async () => {
+ const days = parseInt(document.getElementById('subDaysInput').value, 10);
+ if (!days || days < 1) return window.showToast("कृपया कम से कम 1 दिन चुनें।", true);
+ const amountInRupees = days * PRICE_PER_DAY;
+ const amountInPaise = amountInRupees * 100;
+
+ if (APP_MODE === "demo") {
+ if (confirm(`(डेमो मोड) क्या आप ${days} दिन के लिए ₹${amountInRupees} का डेमो पेमेंट कन्फर्म करना चाहते हैं?`)) {
+ await window.extendSubscriptionDays(days, amountInRupees);
+ }
+ return;
+ }
+
+ if (RAZORPAY_KEY_ID.includes("YOUR_KEY_ID") || BACKEND_BASE_URL.includes("YOUR_PROJECT_ID")) {
+ window.showToast("लाइव पेमेंट के लिए पहले RAZORPAY_KEY_ID और BACKEND_BASE_URL सेट करें।", true);
+ return;
+ }
+ if (typeof Razorpay === 'undefined') {
+ window.showToast("Razorpay स्क्रिप्ट लोड नहीं हुई। इंटरनेट चेक करें।", true);
+ return;
+ }
+
+ try {
+ window.showToast("UPI पेमेंट तैयार हो रहा है...");
+ const orderRes = await fetch(`${BACKEND_BASE_URL}/create-order`, {
+ method: "POST",
+ headers: { "Content-Type": "application/json" },
+ body: JSON.stringify({ days, amount: amountInPaise, dairyName: dairySettings.dairyName })
+ });
+ const orderData = await orderRes.json();
+ if (!orderData.order_id) throw new Error("Order failed");
+
+ const options = {
+ key: RAZORPAY_KEY_ID,
+ amount: orderData.amount,
+ currency: "INR",
+ name: dairySettings.dairyName,
+ description: `${days} दिन का सब्सक्रिप्शन (₹1/दिन)`,
+ order_id: orderData.order_id,
+ config: {
+ display: {
+ blocks: {
+ upi_block: { name: "UPI से तुरंत पेमेंट करें", instruments: [{ method: "upi" }] }
+ },
+ sequence: ["block.upi_block"],
+ preferences: { show_default_blocks: true }
+ }
+ },
+ handler: async function (response) {
+ try {
+ window.showToast("पेमेंट वेरिफाई हो रहा है...");
+ const verifyRes = await fetch(`${BACKEND_BASE_URL}/verify-payment`, {
+ method: "POST",
+ headers: { "Content-Type": "application/json" },
+ body: JSON.stringify({
+ razorpay_order_id: response.razorpay_order_id,
+ razorpay_payment_id: response.razorpay_payment_id,
+ razorpay_signature: response.razorpay_signature,
+ days, appId, uid: currentUser ? currentUser.uid : ""
+ })
+ });
+ const verifyData = await verifyRes.json();
+ if (verifyData.success) {
+ await window.extendSubscriptionDays(days, amountInRupees);
+ } else {
+ window.showToast("पेमेंट वेरिफिकेशन फेल हो गया!", true);
+ }
+ } catch (err) {
+ console.error(err);
+ window.showToast("वेरिफिकेशन में समस्या आई।", true);
+ }
+ },
+ modal: {
+ ondismiss: function () {
+ window.showToast("पेमेंट रद्द कर दिया गया।", true);
+ }
+ },
+ theme: { color: "#059669" }
+ };
+ const rzp = new Razorpay(options);
+ rzp.on("payment.failed", function (resp) {
+ window.showToast("पेमेंट फेल: " + ((resp.error && resp.error.description) || "दोबारा प्रयास करें"), true);
+ });
+ rzp.open();
+ } catch (err) {
+ console.error(err);
+ window.showToast("पेमेंट शुरू करने में समस्या आई।", true);
+ }
+};
+
+function applyDairySettings() {
+ document.getElementById('headerDairyName').textContent = dairySettings.dairyName;
+ document.getElementById('headerOwnerName').textContent = `मालिक: ${dairySettings.ownerName}`;
+ window.updateSubscriptionBanner();
+}
+
+window.showToast = (msg, isErr = false) => {
+ const b = document.getElementById('toastBox');
+ document.getElementById('toastText').textContent = msg;
+ document.getElementById('toastIcon').className = isErr ? 'fa-solid fa-circle-xmark text-red-400 text-lg' : 'fa-solid fa-circle-check text-green-400 text-lg';
+ b.classList.remove('hidden');
+ setTimeout(() => b.classList.add('hidden'), 2800);
+};
+
+// Safe WhatsApp Share & Copy Functions
+window.shareOnWhatsApp = (phone, encodedMsg) => {
+ const cleanPhone = String(phone || '').replace(/[^0-9]/g, '').slice(-10);
+ const waUrl = cleanPhone.length === 10
+ ? `https://api.whatsapp.com/send?phone=91${cleanPhone}&text=${encodedMsg}`
+ : `https://api.whatsapp.com/send?text=${encodedMsg}`;
+ const win = window.open(waUrl, '_blank', 'noopener,noreferrer');
+ if (!win || win.closed || typeof win.closed === 'undefined') {
+ window.copyBillText(encodedMsg);
+ window.showToast("ब्राउज़र ने WhatsApp रोका है। मैसेज कॉपी हो गया, WhatsApp में पेस्ट करें।", true);
+ }
+};
+
+window.copyBillText = (encodedMsg) => {
+ const textToCopy = decodeURIComponent(encodedMsg);
+ if (navigator.clipboard && navigator.clipboard.writeText) {
+ navigator.clipboard.writeText(textToCopy)
+ .then(() => window.showToast("पूरा हिसाब कॉपी हो गया! अब WhatsApp में पेस्ट करें।"))
+ .catch(() => fallbackCopyText(textToCopy));
+ return;
+ }
+ fallbackCopyText(textToCopy);
+};
+
+function fallbackCopyText(textToCopy, successMsg = "पूरा हिसाब कॉपी हो गया! अब WhatsApp में पेस्ट करें।") {
+ const temp = document.createElement('textarea');
+ temp.value = textToCopy;
+ temp.setAttribute('readonly', '');
+ temp.style.position = 'fixed';
+ temp.style.top = '0';
+ temp.style.left = '-9999px';
+ document.body.appendChild(temp);
+ temp.focus();
+ temp.select();
+ try {
+ document.execCommand('copy');
+ window.showToast(successMsg);
+ } catch (err) {
+ window.showToast("कॉपी करने में समस्या आई।", true);
+ }
+ document.body.removeChild(temp);
+}
+
+// Add Customer
+window.handleAddCustomer = async (e) => {
+ e.preventDefault();
+ if (!window.ensureSubscriptionActive()) return;
+ const name = document.getElementById('custName').value.trim();
+ const phone = document.getElementById('custPhone').value.replace(/[^0-9]/g,'').slice(-10);
+ const dailyQty = parseFloat(document.getElementById('custDailyQty').value)||0;
+ const milkRate = parseFloat(document.getElementById('custMilkRate').value)||60;
+ const paneerRate = parseFloat(document.getElementById('custPaneerRate').value)||360;
+ if (!name || phone.length !== 10) return window.showToast("सही नाम और 10 अंकों का नंबर दर्ज करें।", true);
+ const newCust = { id: 'cust_'+Date.now(), name, phone, dailyQty, milkRate, paneerRate, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+ if (isSqliteReady) await DairyRoomDB.customerDao.upsert(newCust);
+ customers.push(newCust);
+ customers.sort((a,b)=>a.name.localeCompare(b.name));
+ renderManageCustomers(); renderDailyList(); updateReportDropdown();
+ document.getElementById('addCustomerForm').reset();
+ document.getElementById('custMilkRate').value = milkRate;
+ document.getElementById('custPaneerRate').value = paneerRate;
+ window.showToast(`${name} सेव हो गया!`);
+};
+
+// Save Daily Entry
+window.saveEntry = async (custId, isAuto = false) => {
+ const date = document.getElementById('entryDate').value;
+ if (!window.ensureSubscriptionActive(date)) { renderDailyList(); return; }
+ const statusRadio = document.querySelector(`input[name="status_${custId}"]:checked`);
+ const status = statusRadio ? statusRadio.value : 'regular';
+ const regularQty = parseFloat(document.getElementById(`regQty_${custId}`).value) || 0;
+ const extra = parseFloat(document.getElementById(`extra_${custId}`).value) || 0;
+ const paneer = parseFloat(document.getElementById(`paneer_${custId}`).value) || 0;
+ const entryId = `${date}_${custId}`;
+ const data = { date, customerId: custId, status, regularQty, extra, paneer, updatedAt: new Date().toISOString() };
+ entries[entryId] = data;
+ const badge = document.getElementById(`statusBadge_${custId}`);
+ if (badge) {
+ badge.textContent = status === 'naga' ? 'नागा' : 'रेगुलर';
+ badge.className = `text-xs font-bold px-2.5 py-1 rounded-full ${status === 'naga' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+ }
+ if (isSqliteReady) await DairyRoomDB.entryDao.upsert(entryId, data);
+ window.showToast(isAuto ? "ऑटो-सेव हो गया!" : "हिसाब सेव हो गया!");
+};
+
+window.renderDailyList = () => {
+ const container = document.getElementById('dailyCustomerList');
+ const date = document.getElementById('entryDate').value;
+ const disabledAttr = window.isSubscriptionActive(date) ? '' : 'disabled';
+ if (!customers.length) {
+ container.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center shadow-sm"><p class="text-slate-600 font-semibold">अभी कोई ग्राहक नहीं जुड़ा है।</p><button onclick="switchTab('customers')" class="mt-3 bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-bold">पहला ग्राहक जोड़ें</button></div>`;
+ return;
+ }
+ container.innerHTML = customers.map(c => {
+ const e = entries[`${date}_${c.id}`] || { status:'regular', regularQty:c.dailyQty, extra:0, paneer:0 };
+ const isReg = e.status !== 'naga';
+ return `<div class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200">
+ <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-100">
+ <div><h3 class="font-bold text-slate-800">${c.name}</h3><p class="text-xs text-slate-500">तय मात्रा: ${c.dailyQty}L (₹${c.milkRate}) | पनीर: ₹${c.paneerRate}/KG</p></div>
+ <span id="statusBadge_${c.id}" class="text-xs font-bold px-2.5 py-1 rounded-full ${isReg?'bg-green-100 text-green-700':'bg-red-100 text-red-700'}">${isReg?'रेगुलर':'नागा'}</span>
+ </div>
+ <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 text-xs">
+ <div class="bg-slate-50 p-2 rounded-xl border"><label class="mr-2"><input ${disabledAttr} type="radio" name="status_${c.id}" value="regular" ${isReg?'checked':''} onchange="saveEntry('${c.id}',true)"> रेगुलर</label><label><input ${disabledAttr} type="radio" name="status_${c.id}" value="naga" ${!isReg?'checked':''} onchange="saveEntry('${c.id}',true)"> नागा</label></div>
+ <div class="bg-slate-50 p-2 rounded-xl border">आज का दूध<input ${disabledAttr} type="number" step="0.25" id="regQty_${c.id}" value="${e.regularQty}" onchange="saveEntry('${c.id}',true)" class="w-full border rounded px-1 py-1 font-bold mt-1"></div>
+ <div class="bg-slate-50 p-2 rounded-xl border">एक्स्ट्रा दूध<input ${disabledAttr} type="number" step="0.25" id="extra_${c.id}" value="${e.extra||0}" onchange="saveEntry('${c.id}',true)" class="w-full border rounded px-1 py-1 font-bold mt-1"></div>
+ <div class="bg-slate-50 p-2 rounded-xl border">पनीर (KG)<input ${disabledAttr} type="number" step="0.25" id="paneer_${c.id}" value="${e.paneer||0}" onchange="saveEntry('${c.id}',true)" class="w-full border rounded px-1 py-1 font-bold mt-1"></div>
+ </div>
+ <button ${disabledAttr} onclick="saveEntry('${c.id}',false)" class="w-full bg-green-600 disabled:bg-slate-400 text-white font-bold py-2 rounded-xl text-sm">सेव करें</button>
+ </div>`;
+ }).join('');
+};
+
+window.renderManageCustomers = () => {
+ document.getElementById('totalCustCount').textContent = customers.length;
+ document.getElementById('manageCustomerList').innerHTML = customers.map(c => `<div class="flex justify-between items-center p-3 bg-slate-50 rounded-xl border"><div><p class="font-bold text-sm">${c.name}</p><p class="text-xs text-slate-500">${c.phone} | ${c.dailyQty}L @ ₹${c.milkRate} | पनीर ₹${c.paneerRate}/KG</p></div><div class="flex space-x-2"><button onclick="openEditRateModal('${c.id}')" class="text-green-600 p-1"><i class="fa-solid fa-pen-to-square"></i></button><button onclick="openDeleteModal('${c.id}')" class="text-red-500 p-1"><i class="fa-solid fa-trash-can"></i></button></div></div>`).join('');
+};
+
+// Add / Delete Payment with Cash & PhonePe Mode
+window.handleAddPayment = async (e) => {
+ e.preventDefault();
+ const date = document.getElementById('payDate').value;
+ if (!window.ensureSubscriptionActive(date)) return;
+ const customerId = document.getElementById('payCustomer').value;
+ const amount = parseFloat(document.getElementById('payAmount').value)||0;
+ const mode = document.getElementById('payMode').value || 'Cash';
+ const note = document.getElementById('payNote').value.trim();
+ if (!customerId || amount <= 0) return window.showToast("सही राशि दर्ज करें।", true);
+ const p = { id:'pay_'+Date.now(), customerId, date, amount, mode, note, createdAt:new Date().toISOString() };
+ if (isSqliteReady) await DairyRoomDB.paymentDao.upsert(p);
+ payments.unshift(p);
+ renderPaymentHistory();
+ document.getElementById('payAmount').value = '';
+ document.getElementById('payNote').value = '';
+ const modeHindi = mode === 'PhonePe' ? 'PhonePe' : 'कैश';
+ window.showToast(`₹${amount} (${modeHindi}) पेमेंट सेव हो गया!`);
+};
+
+window.deletePayment = async (id) => {
+ if (isSqliteReady) await DairyRoomDB.paymentDao.deleteById(id);
+ payments = payments.filter(p => p.id !== id);
+ renderPaymentHistory();
+ window.showToast("पेमेंट एंट्री हटा दी गई।");
+};
+
+// Render Payment History + Cash/PhonePe Totals + Account Book Summary
+window.renderPaymentHistory = () => {
+ let totalCash = 0, totalPhonePe = 0;
+ payments.forEach(p => {
+ const amt = parseFloat(p.amount) || 0;
+ if (detectPaymentMode(p) === 'PhonePe') totalPhonePe += amt;
+ else totalCash += amt;
+ });
+ const cashEl = document.getElementById('dairyTotalCash');
+ const ppEl = document.getElementById('dairyTotalPhonePe');
+ if (cashEl) cashEl.textContent = `₹${totalCash}`;
+ if (ppEl) ppEl.textContent = `₹${totalPhonePe}`;
+
+ document.getElementById('totalPayCount').textContent = payments.length;
+ const list = document.getElementById('paymentHistoryList');
+ if (!payments.length) {
+ list.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">अभी कोई पेमेंट दर्ज नहीं हुआ है।</p>`;
+ } else {
+ list.innerHTML = payments.slice(0,30).map(p => {
+ const c = customers.find(x=>x.id===p.customerId);
+ const cName = c ? c.name : 'अज्ञात ग्राहक';
+ const cPhone = c ? c.phone : '';
+ const modeVal = detectPaymentMode(p);
+ const modeBadge = modeVal === 'PhonePe'
+ ? `<span class="bg-purple-100 text-purple-700 font-bold px-1.5 py-0.5 rounded text-[10px]">PhonePe</span>`
+ : `<span class="bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded text-[10px]">कैश</span>`;
+ const modeLabel = modeVal === 'PhonePe' ? 'PhonePe' : 'कैश (Cash)';
+ const receiptMsg = `नमस्ते ${cName} जी,\nपेमेंट रसीद — ${dairySettings.dairyName}\n------------------\nजमा राशि: ₹${p.amount}\nमाध्यम: ${modeLabel}\nतारीख: ${formatShortDate(p.date)}${p.note ? `\nनोट: ${p.note}` : ''}\n------------------\nधन्यवाद!\n- ${dairySettings.ownerName}`;
+ const encodedReceipt = encodeURIComponent(receiptMsg).replace(/'/g, "%27");
+ return `<div class="flex justify-between items-center p-2.5 bg-emerald-50/70 rounded-xl border border-emerald-100 text-xs">
+ <div>
+ <p class="font-bold text-slate-800 flex items-center gap-1.5">${cName} ${modeBadge}</p>
+ <p class="text-slate-500">${formatShortDate(p.date)}${p.note ? ` | <span class="text-emerald-700">${p.note}</span>` : ''}</p>
+ </div>
+ <div class="flex items-center space-x-2">
+ <span class="font-bold text-emerald-700 text-sm">₹${p.amount}</span>
+ <button type="button" onclick="shareOnWhatsApp('${cPhone}', '${encodedReceipt}')" title="WhatsApp रसीद भेजें" class="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded-lg">
+ <i class="fa-brands fa-whatsapp"></i>
+ </button>
+ <button type="button" onclick="deletePayment('${p.id}')" title="हटाएं" class="text-red-400 hover:text-red-600 p-1">
+ <i class="fa-solid fa-trash-can"></i>
+ </button>
+ </div>
+ </div>`;
+ }).join('');
+ }
+
+ const ab = document.getElementById('accountBookSummary');
+ if (!ab) return;
+ if (!customers.length) {
+ ab.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">खाता बही देखने के लिए पहले ग्राहक जोड़ें।</p>`;
+ return;
+ }
+ ab.innerHTML = customers.map(cust => {
+ let totalBill = 0;
+ Object.values(entries).forEach(en => {
+ if (en.customerId === cust.id) {
+ const regQty = (en.regularQty !== undefined && en.regularQty !== null) ? parseFloat(en.regularQty) : cust.dailyQty;
+ const milkQty = en.status === 'naga' ? 0 : regQty;
+ totalBill += (milkQty + (parseFloat(en.extra) || 0)) * cust.milkRate;
+ totalBill += (parseFloat(en.paneer) || 0) * cust.paneerRate;
+ }
+ });
+ const custPays = payments.filter(p => p.customerId === cust.id);
+ const totalPaid = custPays.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+ const custCash = custPays.filter(p => detectPaymentMode(p) === 'Cash').reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+ const custPhonePe = custPays.filter(p => detectPaymentMode(p) === 'PhonePe').reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+ const diff = totalPaid - totalBill;
+ const statusText = diff > 0 ? `एडवांस: ₹${diff}` : diff < 0 ? `बकाया: ₹${Math.abs(diff)}` : 'बराबर (₹0)';
+ const statusHtml = diff > 0
+ ? `<span class="text-emerald-700 font-bold bg-emerald-100 px-2 py-0.5 rounded-lg">${statusText}</span>`
+ : diff < 0
+ ? `<span class="text-red-600 font-bold bg-red-100 px-2 py-0.5 rounded-lg">${statusText}</span>`
+ : `<span class="text-slate-600 font-bold bg-slate-200 px-2 py-0.5 rounded-lg">${statusText}</span>`;
+
+ const summaryMsg = `नमस्ते ${cust.name} जी,\nखाता बही विवरण (${dairySettings.dairyName})\n------------------\nकुल बिल: ₹${totalBill}\nकुल जमा: ₹${totalPaid} (कैश: ₹${custCash}, PhonePe: ₹${custPhonePe})\nस्थिति: ${statusText}\n------------------\nधन्यवाद!\n- ${dairySettings.ownerName}`;
+ const encodedSummary = encodeURIComponent(summaryMsg).replace(/'/g, "%27");
+
+ return `<div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-xs">
+ <div>
+ <p class="font-bold text-slate-800 text-sm">${cust.name}</p>
+ <p class="text-slate-500">कुल बिल: <b>₹${totalBill}</b> | कुल जमा: <b class="text-emerald-700">₹${totalPaid}</b></p>
+ <p class="text-[11px] text-slate-500">कैश: <b>₹${custCash}</b> | PhonePe: <b class="text-purple-700">₹${custPhonePe}</b></p>
+ </div>
+ <div class="flex items-center space-x-2">
+ ${statusHtml}
+ <button type="button" onclick="shareOnWhatsApp('${cust.phone}', '${encodedSummary}')" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded-lg font-bold">
+ <i class="fa-brands fa-whatsapp mr-1"></i>भेजें
+ </button>
+ </div>
+ </div>`;
+ }).join('');
+};
+
+window.updateReportDropdown = () => {
+ const opts = customers.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+ document.getElementById('reportCustomer').innerHTML = `<option value="all">सभी ग्राहक (${customers.length})</option>` + opts;
+ document.getElementById('payCustomer').innerHTML = `<option value="">ग्राहक चुनें...</option>` + opts;
+};
+
+// Full Monthly Report & WhatsApp Bill Sharing
+window.generateReports = () => {
+ const monthVal = document.getElementById('reportMonth').value;
+ const selectedCustId = document.getElementById('reportCustomer').value;
+ const container = document.getElementById('reportCardsContainer');
+ if (!monthVal) return;
+
+ const targetYear = parseInt(monthVal.split('-')[0], 10);
+ const targetMonth = parseInt(monthVal.split('-')[1], 10);
+ const daysInMonth = new Date(targetYear, targetMonth, 0).getDate();
+ const monthNamesHindi = ["जनवरी","फरवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितम्बर","अक्टूबर","नवम्बर","दिसम्बर"];
+ const monthLabel = `${monthNamesHindi[targetMonth - 1]} ${targetYear}`;
+
+ const list = selectedCustId === 'all' ? customers : customers.filter(c => c.id === selectedCustId);
+ if (!list.length) {
+ container.innerHTML = `<p class="text-center text-slate-400 py-8">कोई ग्राहक उपलब्ध नहीं है।</p>`;
+ return;
+ }
+
+ const now = new Date();
+ let maxDay = daysInMonth;
+ if (targetYear === now.getFullYear() && targetMonth === (now.getMonth() + 1)) {
+ maxDay = now.getDate();
+ }
+
+ container.innerHTML = list.map(cust => {
+ let nagaDates = [], changedQtyDetails = [], extraDetails = [], paneerDetails = [];
+ let totalRegularDays = 0, totalRegularMilkQty = 0, totalExtraQty = 0, totalPaneerQty = 0;
+
+ for (let d = 1; d <= maxDay; d++) {
+ const dayStr = String(d).padStart(2, '0');
+ const mStr = String(targetMonth).padStart(2, '0');
+ const entry = entries[`${monthVal}-${dayStr}_${cust.id}`];
+ if (entry) {
+ if (entry.status === 'naga') {
+ nagaDates.push(`${dayStr}/${mStr}`);
+ } else {
+ totalRegularDays++;
+ const q = (entry.regularQty !== undefined && entry.regularQty !== null) ? parseFloat(entry.regularQty) : cust.dailyQty;
+ totalRegularMilkQty += q;
+ if (q !== cust.dailyQty) changedQtyDetails.push(`${dayStr}/${mStr} को ${q}L`);
+ }
+ if (entry.extra && entry.extra > 0) {
+ totalExtraQty += parseFloat(entry.extra);
+ extraDetails.push(`${dayStr}/${mStr} को ${entry.extra}L`);
+ }
+ if (entry.paneer && entry.paneer > 0) {
+ totalPaneerQty += parseFloat(entry.paneer);
+ paneerDetails.push(`${dayStr}/${mStr} को ${entry.paneer} KG`);
+ }
+ } else {
+ totalRegularDays++;
+ totalRegularMilkQty += cust.dailyQty;
+ }
+ }
+
+ const regularMilkAmount = totalRegularMilkQty * cust.milkRate;
+ const extraMilkAmount = totalExtraQty * cust.milkRate;
+ const paneerAmount = totalPaneerQty * cust.paneerRate;
+ const grandTotal = regularMilkAmount + extraMilkAmount + paneerAmount;
+
+ const monthPays = payments.filter(p => p.customerId === cust.id && p.date && p.date.startsWith(monthVal));
+ const totalPaid = monthPays.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+ const paidCash = monthPays.filter(p => detectPaymentMode(p) === 'Cash').reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+ const paidPhonePe = monthPays.filter(p => detectPaymentMode(p) === 'PhonePe').reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+ const remainingBalance = grandTotal - totalPaid;
+
+ let waMsg = `नमस्ते ${cust.name} जी,\n`;
+ waMsg += `मासिक दूध एवं पनीर हिसाब (${monthLabel})\n`;
+ waMsg += `------------------------\n`;
+ waMsg += `रेगुलर दूध: ${totalRegularDays} दिन = कुल ${totalRegularMilkQty} L\n`;
+ waMsg += `(₹${cust.milkRate}/L के हिसाब से = ₹${regularMilkAmount})\n\n`;
+ if (changedQtyDetails.length) {
+ waMsg += `बदली हुई मात्रा:\n` + changedQtyDetails.map(i => `• ${i}`).join('\n') + `\n\n`;
+ }
+ if (nagaDates.length) {
+ waMsg += `नागा (${nagaDates.length} दिन): ${nagaDates.join(', ')}\n\n`;
+ } else {
+ waMsg += `नागा: कोई नागा नहीं।\n\n`;
+ }
+ if (extraDetails.length) {
+ waMsg += `एक्स्ट्रा दूध (कुल ${totalExtraQty} L = ₹${extraMilkAmount}):\n` + extraDetails.map(i => `• ${i}`).join('\n') + `\n\n`;
+ }
+ if (paneerDetails.length) {
+ waMsg += `पनीर (कुल ${totalPaneerQty} KG = ₹${paneerAmount}):\n` + paneerDetails.map(i => `• ${i}`).join('\n') + `\n\n`;
+ }
+ waMsg += `------------------------\n`;
+ waMsg += `कुल बिल (Total Bill): ₹${grandTotal}\n`;
+ waMsg += `जमा राशि (Paid): ₹${totalPaid} (कैश: ₹${paidCash}, PhonePe: ₹${paidPhonePe})\n`;
+ waMsg += `बाकी बकाया (Balance): ₹${remainingBalance}\n`;
+ waMsg += `------------------------\n`;
+ waMsg += `कृपया भुगतान कर सहयोग करें। धन्यवाद!\n- ${dairySettings.dairyName} (${dairySettings.ownerName})`;
+
+ const safeEncodedMsg = encodeURIComponent(waMsg).replace(/'/g, "%27");
+
+ return `<div class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200">
+ <div class="flex justify-between items-start border-b pb-3 mb-3">
+ <div>
+ <h3 class="font-bold text-lg text-slate-800">${cust.name}</h3>
+ <p class="text-xs text-slate-500">${monthLabel} (${maxDay} दिन तक का हिसाब)</p>
+ </div>
+ <div class="text-right">
+ <p class="text-xs text-slate-500">${totalPaid > 0 ? 'बकाया राशि' : 'कुल बिल'}</p>
+ <p class="text-xl font-bold ${remainingBalance > 0 ? 'text-red-600' : 'text-emerald-700'}">₹${remainingBalance}</p>
+ </div>
+ </div>
+ <div class="space-y-1.5 text-xs text-slate-700 mb-4 bg-slate-50 p-3 rounded-xl">
+ <div class="flex justify-between"><span>रेगुलर दूध (${totalRegularDays} दिन = ${totalRegularMilkQty} L):</span><b>₹${regularMilkAmount}</b></div>
+ ${changedQtyDetails.length ? `<div class="text-[11px] text-slate-500 pl-3">बदलाव: ${changedQtyDetails.join(', ')}</div>` : ''}
+ <div class="flex justify-between text-red-600"><span>नागा (${nagaDates.length} दिन):</span><span class="font-semibold">${nagaDates.length ? nagaDates.join(', ') : 'कोई नहीं'}</span></div>
+ <div class="flex justify-between text-blue-700"><span>एक्स्ट्रा दूध (${totalExtraQty} L):</span><b>₹${extraMilkAmount}</b></div>
+ ${extraDetails.length ? `<div class="text-[11px] text-slate-500 pl-3">${extraDetails.join(', ')}</div>` : ''}
+ <div class="flex justify-between text-amber-700"><span>पनीर (${totalPaneerQty} KG):</span><b>₹${paneerAmount}</b></div>
+ ${paneerDetails.length ? `<div class="text-[11px] text-slate-500 pl-3">${paneerDetails.join(', ')}</div>` : ''}
+ <div class="border-t border-slate-200 pt-2 mt-2 flex justify-between font-bold text-slate-800"><span>कुल बिल (Total):</span><span>₹${grandTotal}</span></div>
+ <div class="flex justify-between text-emerald-700 font-semibold"><span>जमा राशि (Paid):</span><span>₹${totalPaid}</span></div>
+ <div class="text-[11px] text-slate-500 pl-3">कैश: ₹${paidCash} | PhonePe: ₹${paidPhonePe}</div>
+ <div class="flex justify-between font-bold text-sm ${remainingBalance > 0 ? 'text-red-600' : 'text-emerald-700'}"><span>बाकी बकाया (Balance):</span><span>₹${remainingBalance}</span></div>
+ </div>
+ <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+ <button type="button" onclick="shareOnWhatsApp('${cust.phone}', '${safeEncodedMsg}')" class="sm:col-span-2 bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 rounded-xl flex justify-center items-center space-x-2 shadow">
+ <i class="fa-brands fa-whatsapp text-xl"></i>
+ <span>WhatsApp पर भेजें</span>
+ </button>
+ <button type="button" onclick="copyBillText('${safeEncodedMsg}')" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2.5 rounded-xl flex justify-center items-center space-x-1.5 text-sm">
+ <i class="fa-regular fa-copy"></i>
+ <span>बिल कॉपी</span>
+ </button>
+ </div>
+ </div>`;
+ }).join('');
+};
+
+window.openEditRateModal = (id) => {
+ const c = customers.find(x=>x.id===id); if (!c) return;
+ document.getElementById('editCustId').value = c.id;
+ document.getElementById('editCustNameLabel').textContent = c.name;
+ document.getElementById('editDailyQty').value = c.dailyQty;
+ document.getElementById('editMilkRate').value = c.milkRate;
+ document.getElementById('editPaneerRate').value = c.paneerRate;
+ document.getElementById('editRateModal').classList.remove('hidden');
+};
+window.closeEditRateModal = () => document.getElementById('editRateModal').classList.add('hidden');
+window.saveEditedRate = async (e) => {
+ e.preventDefault();
+ if (!window.ensureSubscriptionActive()) return;
+ const id = document.getElementById('editCustId').value;
+ const idx = customers.findIndex(x=>x.id===id); if (idx===-1) return;
+ customers[idx] = { ...customers[idx], dailyQty: parseFloat(document.getElementById('editDailyQty').value)||0, milkRate: parseFloat(document.getElementById('editMilkRate').value)||60, paneerRate: parseFloat(document.getElementById('editPaneerRate').value)||360 };
+ if (isSqliteReady) await DairyRoomDB.customerDao.upsert(customers[idx]);
+ renderManageCustomers(); renderDailyList(); window.closeEditRateModal();
+ window.showToast("रेट अपडेट हो गया!");
+};
+
+let custToDelete = null;
+window.openDeleteModal = (id) => { custToDelete = id; document.getElementById('deleteModal').classList.remove('hidden'); };
+window.closeDeleteModal = () => { custToDelete = null; document.getElementById('deleteModal').classList.add('hidden'); };
+document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+ if (custToDelete) {
+ if (isSqliteReady) await DairyRoomDB.customerDao.deleteById(custToDelete);
+ customers = customers.filter(c=>c.id!==custToDelete);
+ renderManageCustomers(); renderDailyList(); updateReportDropdown();
+ window.showToast("ग्राहक हटा दिया गया।");
+ }
+ window.closeDeleteModal();
+});
+
+window.openSettingsModal = () => {
+ document.getElementById('settingDairyName').value = dairySettings.dairyName;
+ document.getElementById('settingOwnerName').value = dairySettings.ownerName;
+ document.getElementById('settingAdminPin').value = dairySettings.adminPin;
+ document.getElementById('settingsModal').classList.remove('hidden');
+};
+window.closeSettingsModal = () => document.getElementById('settingsModal').classList.add('hidden');
+window.saveOwnerSettings = async (e) => {
+ e.preventDefault();
+ dairySettings = { ...dairySettings, dairyName: document.getElementById('settingDairyName').value.trim(), ownerName: document.getElementById('settingOwnerName').value.trim(), adminPin: document.getElementById('settingAdminPin').value.trim() };
+ if (isSqliteReady) await DairyRoomDB.settingsDao.saveProfile(dairySettings);
+ applyDairySettings(); window.closeSettingsModal(); window.showToast("सेटिंग्स सेव हो गईं!");
+};
+
+window.exportBackupData = () => {
+ const blob = new Blob([JSON.stringify({dairySettings, customers, entries, payments}, null, 2)], {type:'application/json'});
+ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `dairy_backup_${getTodayDateStr()}.json`; a.click();
+};
+window.exportSQLiteFile = () => {
+ if (!DairyRoomDB.sqlDb) return;
+ const blob = new Blob([DairyRoomDB.sqlDb.export()], {type:'application/x-sqlite3'});
+ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `dairy_hisab_${getTodayDateStr()}.db`; a.click();
+};
+window.importBackupData = (ev) => {
+ const f = ev.target.files[0]; if (!f) return;
+ const r = new FileReader();
+ r.onload = async (e) => {
+ try {
+ const d = JSON.parse(e.target.result);
+ if (d.dairySettings) dairySettings = { ...dairySettings, ...d.dairySettings };
+ if (Array.isArray(d.customers)) customers = d.customers;
+ if (d.entries) entries = d.entries;
+ if (Array.isArray(d.payments)) payments = d.payments.map(p => ({ ...p, mode: detectPaymentMode(p) }));
+ if (isSqliteReady) {
+ await DairyRoomDB.settingsDao.saveProfile(dairySettings);
+ for (const c of customers) await DairyRoomDB.customerDao.upsert(c);
+ for (const [eid, en] of Object.entries(entries)) await DairyRoomDB.entryDao.upsert(eid, en);
+ for (const p of payments) await DairyRoomDB.paymentDao.upsert(p);
+ }
+ applyDairySettings(); renderManageCustomers(); renderDailyList(); renderPaymentHistory(); updateReportDropdown();
+ window.showToast("बैकअप रीस्टोर हो गया!");
+ } catch (err) {
+ window.showToast("बैकअप फाइल सही नहीं है।", true);
+ }
+ };
+ r.readAsText(f);
+};
+
+window.cleanPhoneInput = (el) => { el.value = el.value.replace(/[^0-9]/g,'').slice(-10); };
+window.pasteToField = async (id, isPhone) => {
+ try { let t = await navigator.clipboard.readText(); if (isPhone) t = t.replace(/[^0-9]/g,'').slice(-10); document.getElementById(id).value = t.trim(); window.showToast("पेस्ट हो गया!"); } catch { window.showToast("बॉक्स में दबाकर पेस्ट करें।", true); }
+};
+window.tryOpenContactPickerOnce = () => {};
+window.pickContactFromPhone = async () => {
+ if (!('contacts' in navigator && 'ContactsManager' in window)) {
+ window.showToast("कृपया नाम और नंबर टाइप या पेस्ट करें।");
+ document.getElementById('custName').focus();
+ return;
+ }
+ try {
+ const contacts = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+ if (contacts && contacts.length > 0) {
+ if (contacts[0].name && contacts[0].name.length) document.getElementById('custName').value = contacts[0].name[0];
+ if (contacts[0].tel && contacts[0].tel.length) document.getElementById('custPhone').value = contacts[0].tel[0].replace(/[^0-9]/g,'').slice(-10);
+ window.showToast("कॉन्टैक्ट से नाम और नंबर भर गया!");
+ }
+ } catch (err) {
+ if (err.name !== 'AbortError') window.showToast("कॉन्टैक्ट चुनने में समस्या आई।", true);
+ }
+};
+
+window.switchTab = (tab) => {
+ ['daily','customers','payments','report'].forEach(t => {
+ document.getElementById(`view-${t}`).classList.add('hidden');
+ document.getElementById(`tab-${t}`).classList.remove('tab-active');
+ document.getElementById(`tab-${t}`).classList.add('text-slate-500');
+ });
+ document.getElementById(`view-${tab}`).classList.remove('hidden');
+ document.getElementById(`tab-${tab}`).classList.add('tab-active');
+ document.getElementById(`tab-${tab}`).classList.remove('text-slate-500');
+ if (tab === 'report') generateReports();
+ if (tab === 'payments') renderPaymentHistory();
+};
+
+async function initApp() {
+ const today = getTodayDateStr();
+ document.getElementById('entryDate').value = today;
+ document.getElementById('payDate').value = today;
+ document.getElementById('reportMonth').value = today.slice(0,7);
+ try {
+ await DairyRoomDB.init();
+ isSqliteReady = true;
+ customers = DairyRoomDB.customerDao.getAll();
+ entries = DairyRoomDB.entryDao.getAllMap();
+ payments = DairyRoomDB.paymentDao.getAll().map(p => ({ ...p, mode: detectPaymentMode(p) }));
+ const sp = DairyRoomDB.settingsDao.getProfile();
+ if (sp) dairySettings = { ...dairySettings, ...sp };
+ document.getElementById('syncStatus').innerHTML = `<i class="fa-solid fa-database text-green-200"></i><span>SQLite तैयार</span>`;
+ } catch (err) {
+ document.getElementById('syncStatus').innerHTML = `<span>SQLite लोड नहीं</span>`;
+ }
+ applyDairySettings(); renderManageCustomers(); renderDailyList(); renderPaymentHistory(); updateReportDropdown();
+}
+initApp();
+</script>
+</body>
+</html>
